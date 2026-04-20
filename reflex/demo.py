@@ -57,6 +57,7 @@ def run_instruction(
     total_us = 0
     h_state = None
     prev_hi = prev_lo = None
+    prev_hidden = None
 
     h_tensor = (
         h.to(device)
@@ -71,13 +72,14 @@ def run_instruction(
 
         t0 = time.perf_counter()
         with torch.no_grad():
-            hi_l, lo_l, h_state = model(
+            hi_l, lo_l, h_state, prev_hidden = model(
                 h_tensor,
                 state_tensor,
                 tid_tensor,
                 prev_hi,
                 prev_lo,
                 h_state,
+                prev_hidden,
             )
         us = (time.perf_counter() - t0) * 1e6
         total_us += us

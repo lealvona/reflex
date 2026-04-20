@@ -375,11 +375,12 @@ def train(H, T, S, HT, LT, M, max_steps, steps=80000, device="cuda"):
         h_state = torch.zeros((B, model.dim), device=device)
         prev_hi = torch.zeros((B,), dtype=torch.int32, device=device)
         prev_lo = torch.zeros((B,), dtype=torch.int32, device=device)
+        prev_hidden = None
         total_loss = torch.tensor(0.0, device=device)
 
         for step_t in range(max_steps):
-            hi_logits, lo_logits, h_state = model(
-                h, s[:, step_t], t, prev_hi, prev_lo, h_state
+            hi_logits, lo_logits, h_state, prev_hidden = model(
+                h, s[:, step_t], t, prev_hi, prev_lo, h_state, prev_hidden
             )
             loss_hi = (
                 F.cross_entropy(hi_logits, ht[:, step_t], reduction="none")
@@ -417,9 +418,10 @@ def train(H, T, S, HT, LT, M, max_steps, steps=80000, device="cuda"):
                 h_state = torch.zeros((B, model.dim), device=device)
                 prev_hi = torch.zeros((B,), dtype=torch.int32, device=device)
                 prev_lo = torch.zeros((B,), dtype=torch.int32, device=device)
+                prev_hidden = None
                 for step_t in range(max_steps):
-                    hi_logits, lo_logits, h_state = model(
-                        h, s[:, step_t], t, prev_hi, prev_lo, h_state
+                    hi_logits, lo_logits, h_state, prev_hidden = model(
+                        h, s[:, step_t], t, prev_hi, prev_lo, h_state, prev_hidden
                     )
                     m = mask[:, step_t]
                     pred_hi = torch.argmax(hi_logits, dim=-1).to(torch.int32)

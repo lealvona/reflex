@@ -173,6 +173,7 @@ class ReflexModel(nn.Module):
         prev_hi=None,
         prev_lo=None,
         h_state=None,
+        prev_hidden=None,
     ):
         B = state.shape[0]
 
@@ -185,6 +186,12 @@ class ReflexModel(nn.Module):
         # Machine state → K/V tokens
         kv = self.state_proj(state).reshape(B, STATE_TOKENS, -1)
 
+        # Latent Recurrence: append the pooled thought vector from t-1 to
+        # the cross-attention K/V. Gives the model a Transformer-XL style
+        # temporal memory without writing chain-of-thought tokens to RAM.
+        if prev_hidden is not None:
+            kv = torch.cat([kv, prev_hidden.unsqueeze(1).to(kv.dtype)], dim=1)
+
         # Cross-attention (instruction looks at machine)
         h = self.cross_norm(q)
         h_attn, _ = self.cross_attn(h, kv, kv)
@@ -195,7 +202,8 @@ class ReflexModel(nn.Module):
         h_attn, _ = self.self_attn(r, r, r)
         h = h + h_attn
 
-        # Pool → context vector
+        # Pool → context vector. This is the Latent Recurrence thought
+        # vector returned to the caller for the next cycle.
         ctx = self.out_norm(h).mean(dim=1)  # [B, dim]
 
         # Encode previous opcode (zeros at step 0)
@@ -212,4 +220,6 @@ class ReflexModel(nn.Module):
 
         # Output (h_state + residual MLP + token-ID pathway)
         out = h_state + self.mlp(h_state) + self.tid_out(tid_embedded)
-        return self.high_head(out), self.low_head(out), h_state
+        # Detach ctx to prevent BPTT across the whole program / VRAM blowup
+        # on ROCm during sequential training.
+        return self.high_head(out), self.low_head(out), h_state, ctx.detach()
